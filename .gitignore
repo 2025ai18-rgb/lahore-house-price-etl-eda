@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.DS_Store
+
+# secrets: never push the Kaggle key
+.env
+
+# big raw download (re-created by 01_EXTRACT.py)
+raw_zameen.csv
