@@ -1,94 +1,61 @@
-# Lahore House Price Prediction: scikit-learn ML Pipeline (Project 2)
+# Lahore House Price Prediction: ETL + EDA Pipeline (Project 1)
 
-**Live web app:** [Lahore House Price Predictor](https://lahore-house-price-sklearn-pipeline-nu75hzcysegcempra3cos2.streamlit.app/)
-
-An end-to-end scikit-learn pipeline that predicts the sale price (PKR) of houses in Lahore.
-It combines preprocessing and a model in one `Pipeline`, uses cross-validated hyperparameter
-search, and is evaluated once on a held-out test set.
+An ETL + EDA pipeline for house prices in Lahore, a Streamlit dashboard for the cleaned data, and a small
+FastAPI service that predicts a price from it.
 
 ## Dataset
-- **Source:** "House Price Prediction Zameen.com dataset" (Kaggle), file `zameen-updated.csv`
-  (168,446 listings across Pakistan, 20 columns). [kaggle dataset](https://www.kaggle.com/datasets/howisusmanali/house-price-prediction-zameencom-dataset)
-- **Note:** the dataset is about 4 years old, so prices reflect that period, not today's market.
-- **Filtering (`prepare_lahore.py`):** only listings with `city = Lahore` and `purpose = For Sale`
-  were kept (41,427 rows). Area was converted to sq ft from `Area Size` and `Area Type`
-  (1 Marla = 272.25 sq ft, 1 Kanal = 5,445 sq ft). Invalid values and extreme outliers
-  (outside the 1st to 99th percentile of price and area) were removed, and locations with fewer
-  than 30 listings were grouped as "Other".
-- **Final dataset:** 20,192 rows, 146 locations. About 95% of listings are houses
-  (19,292 houses, 769 flats, and a few other types), so the model mainly reflects houses.
+- **Source:** "House Price Prediction Zameen.com dataset" on Kaggle
+  ([link](https://www.kaggle.com/datasets/howisusmanali/house-price-prediction-zameencom-dataset)),
+  listings from all over Pakistan (168,446 rows).
+- **Why this dataset:** it is real listing data with the main things that decide a house price
+  (area, bedrooms, bathrooms, location, property type, price).
+- The data is a few years old, so prices reflect that period.
 
-**Features:** `area` (sq ft), `bedrooms`, `bathrooms`, `location`, `property_type`.
-**Target:** `price` (PKR).
+## ETL pipeline (`01_EXTRACT.py`)
+1. **Extract:** the dataset is downloaded through the **Kaggle API**. The Kaggle username and key are read
+   from a `.env` file (never written in the code and never pushed to GitHub).
+2. **Transform (pandas):** keep Lahore listings that are for sale (41,427 rows); convert the area from
+   Marla / Kanal to square feet; drop missing values, invalid values and duplicates; clean the text;
+   remove extreme outliers (below the 1st / above the 99th percentile of price and area); group
+   locations with fewer than 30 listings as "Other".
+3. **Validate (Pydantic):** every row is checked with the `PropertyRecord` model (positive area and price,
+   non-negative bedrooms and bathrooms, and so on). Invalid rows are skipped.
+4. **Load:** the clean data (21,186 rows) is saved to **SQLite** (`lahore_etl.db`, table `properties`)
+   and to **CSV** (`clean_lahore_data.csv`).
 
-## Pipeline
-1. **Split first:** 80% train (16,153) / 20% test (4,039), `random_state=42`. The test set is not used until the end, which prevents data leakage.
-2. **Preprocessing (`ColumnTransformer`):**
-   - numeric: median imputation + `StandardScaler`
-   - categorical: most-frequent imputation + `OneHotEncoder(handle_unknown="ignore")`
-3. **Target transform:** `log1p` on price (prices are right-skewed); predictions are converted back to PKR.
-4. **Models:** Dummy (mean) and Ridge as baselines; RandomForest and GradientBoosting tuned with
-   `RandomizedSearchCV` (15 candidates each, 5-fold CV, scoring = RMSE).
-5. **Final evaluation:** the best model by CV is evaluated once on the test set.
+## EDA
+Printed summary statistics, correlation with price and a short list of findings, and 3 charts in
+`eda_report.png`: price distribution, area vs price for the 10 most listed locations, and average price
+by location. Area is by far the strongest driver of price (correlation about 0.82), followed by bedrooms
+and bathrooms, and prices differ a lot between locations.
 
-## Results
+## Streamlit dashboard (`streamlit_app.py`)
+Reads `clean_lahore_data.csv` and shows an ETL summary, a filterable data table, charts (price
+distribution, area vs price, average price by location, price by bedrooms) and a correlation heatmap.
 
-**5-fold cross-validation (train set)**
-
-| Model | CV RMSE (PKR) | CV MAE (PKR) | CV R² |
-|---|---|---|---|
-| GradientBoosting (tuned) | 8,835,693 | 4,381,980 | 0.821 |
-| RandomForest (tuned) | 9,013,927 | 4,515,984 | 0.814 |
-| Ridge | 14,785,534 | 6,376,200 | 0.498 |
-| Dummy (mean) | 21,888,638 | 12,991,827 | -0.095 |
-
-**Final test set (GradientBoosting)**
-
-| Metric | Value |
-|---|---|
-| RMSE | 9,271,806 PKR |
-| MAE | 4,410,855 PKR |
-| R² | 0.812 |
-| MAPE | 20.5% |
-
-Best parameters: `n_estimators=400`, `max_depth=3`, `learning_rate=0.1`, `subsample=0.85`.
-
-The test results are close to the cross-validation results, which suggests the model generalizes
-and is not overfitted. The tuned models clearly beat both baselines.
-
-**Limitations:**
-- The model tends to underpredict very expensive houses, and errors grow with price
-  (heteroscedastic residuals). RMSE is much larger than MAE for this reason.
-- The dataset has no exact address, property condition, or year built, so houses with the same
-  size and location can still have very different prices.
-- Tree-based models cannot predict beyond the price range seen in training, and there are few
-  very expensive houses in the data.
-- The data is a few years old, and about 95% of the listings are houses.
-- Outlier removal (1st to 99th percentile) and the grouping of rare locations into "Other" in `prepare_lahore.py` were done on the whole
-  dataset before the train/test split. The percentile cut-offs were therefore computed with the test rows included, which is a small leak
-  that can make the test score slightly optimistic. A stricter version would do these steps inside the training part only.
-
-**Possible improvements:** use the `latitude` / `longitude` columns, add more features, or try
-other models.
-
-## Plots
-Created in `project2_outputs/` when the script runs (copies are included in this repo):
-- `pred_vs_actual.png`: predictions are close to the ideal line for most houses and fall below it for very expensive ones.
-- `residuals.png`: residuals are centred around zero, but spread out as price increases.
-- `feature_importance.png`: permutation importance on the test set. `area` is by far the most important feature, followed by `location` and `bedrooms`; `property_type` and `bathrooms` add very little.
+## FastAPI service (`app.py`)
+Trains a Gradient Boosting model on the rows in `lahore_etl.db` and serves `/health`, `/meta`, `/metrics`
+and `/predict` (interactive docs at `/docs`). On the test split it reaches R² about 0.81. It is meant for
+demonstration and uses only a few features, so it is not a market valuation. Example request to `POST /predict`:
+```json
+{"area": 2700, "bedrooms": 4, "bathrooms": 4, "location": "Dha Defence",
+ "property_type": "House", "number_floors": 1, "year_built": 2015}
+```
 
 ## Run it
 ```
 py -m pip install -r requirements.txt
-py prepare_lahore.py                                   # needs zameen-updated.csv
-py project2_sklearn_pipeline.py --csv lahore_data.csv   # writes results to project2_outputs/
-py -m streamlit run streamlit_app.py                    # optional: run the web app locally
+copy .env.example .env                   # then open .env and put in your Kaggle username and key
+py 01_EXTRACT.py                         # Kaggle API -> clean -> validate -> SQLite + CSV -> charts
+py -m streamlit run streamlit_app.py     # dashboard
+py -m uvicorn app:app --port 8000        # API, then open http://127.0.0.1:8000/docs
 ```
+To get a Kaggle key: Kaggle -> your profile -> Settings -> API -> Create New Token.
+Offline backup for the pipeline: `py 01_EXTRACT.py --csv raw_zameen.csv`.
 
 ## Files
-- `prepare_lahore.py`: filters and cleans the raw Zameen.com data
-- `project2_sklearn_pipeline.py`: preprocessing, cross-validation, tuning, evaluation, plots, model saving
-- `streamlit_app.py` and `predictor.py`: Streamlit web app that loads the saved pipeline and predicts prices
-- `lahore_data.csv`: the cleaned Lahore dataset used for training
-- `house_price_pipeline.joblib`: the saved scikit-learn pipeline (preprocessing + model)
-- `cv_results.csv`, `test_metrics.json`, `feature_importance.png`, `pred_vs_actual.png`, `residuals.png`: results and plots
+- `01_EXTRACT.py`: the ETL + EDA pipeline
+- `.env.example`: template for the Kaggle key (the real `.env` is not pushed)
+- `streamlit_app.py`: dashboard; `app.py`: FastAPI service
+- `clean_lahore_data.csv`, `lahore_etl.db`, `eda_report.png`: outputs of the pipeline
+- `requirements.txt`: packages
