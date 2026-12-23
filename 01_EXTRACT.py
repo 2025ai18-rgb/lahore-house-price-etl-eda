@@ -55,6 +55,8 @@ class PropertyRecord(BaseModel):
 
 
 # ----------------------------------------------------------------- EXTRACT
+# This function downloads the original house price dataset
+# from Kaggle using the Kaggle API.
 def extract_from_api():
     """Download the dataset through the Kaggle API. The key is read from the .env file."""
     load_dotenv()
@@ -87,7 +89,9 @@ def extract_rows(csv_file=None):
         raw = extract_from_api()
     return to_project_schema(raw)
 
-
+# This function filters the original dataset to include
+# only Lahore properties available for sale.
+# It also converts property areas into square feet.
 def to_project_schema(raw):
     """Keep Lahore listings for sale and build the columns used by the project."""
     if "city" not in raw.columns:       # already in the project format
@@ -107,6 +111,10 @@ def to_project_schema(raw):
 
 
 # --------------------------------------------------------------- TRANSFORM
+
+# This function cleans the dataset using Pandas.
+# It handles missing values, removes duplicates,
+# corrects text formatting and removes extreme outliers.
 def clean_data(df):
     """Clean raw rows: drop missing/duplicates, normalize text, remove outliers, fill defaults."""
     print("--- [TRANSFORM] Cleaning data with pandas ---")
@@ -164,6 +172,9 @@ def validate_rows(df):
 
 
 # -------------------------------------------------------------------- LOAD
+
+# This function stores the cleaned and validated data
+# in both an SQLite database and a CSV file.
 def save_outputs(df):
     """Write the cleaned and validated rows into SQLite and into a CSV file."""
     print("--- [LOAD] Saving the data ---")
