@@ -1,11 +1,11 @@
-streamlit
-pandas
+streamlit # dashboard
+pandas  # data manipulation and numerical 
 numpy
-matplotlib
+matplotlib  # data visualization and charts
 seaborn
-pydantic
-requests
+pydantic  # data validation
+requests  # API requests and environment
 python-dotenv
-fastapi
+fastapi   # backend API
 uvicorn
-scikit-learn
+scikit-learn  #Machine learning and house price prediction
