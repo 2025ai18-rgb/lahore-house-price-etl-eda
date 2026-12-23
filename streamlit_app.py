@@ -103,6 +103,7 @@ with tab_charts:
             ax.hist(f["price"] / 1e6, bins=40, color="#0f6b55")
             ax.set(title="Price distribution", xlabel="Price (million PKR)", ylabel="Listings")
             st.pyplot(fig)
+            st.caption("This histogram shows how house prices are distributed across the selected listings.")
             plt.close(fig)
         with right:
             sample = f.sample(min(3000, len(f)), random_state=1)
@@ -110,6 +111,7 @@ with tab_charts:
             ax.scatter(sample["area"], sample["price"] / 1e6, s=8, alpha=0.4, color="#e0a22d")
             ax.set(title="Area vs price", xlabel="Area (sq ft)", ylabel="Price (million PKR)")
             st.pyplot(fig)
+            st.caption("This scatter plot shows the relationship between property area and house price.")
             plt.close(fig)
 
         left, right = st.columns(2)
@@ -120,6 +122,7 @@ with tab_charts:
             ax.barh(avg.index, avg.values, color="#0f6b55")
             ax.set(title="Average price, 15 most listed locations", xlabel="Million PKR")
             st.pyplot(fig)
+            st.caption("This chart compares the average house prices in the 15 most listed locations.")
             plt.close(fig)
         with right:
             groups = [(b, g["price"].values / 1e6) for b, g in f.groupby("bedrooms") if len(g) >= 5]
@@ -129,6 +132,7 @@ with tab_charts:
                 ax.set_xticklabels([str(int(b)) for b, _ in groups])
             ax.set(title="Price by number of bedrooms", xlabel="Bedrooms", ylabel="Price (million PKR)")
             st.pyplot(fig)
+            st.caption("This box plot compares house prices according to the number of bedrooms.")
             plt.close(fig)
 
 # ------------------------------------------------------------------- Correlation
@@ -147,6 +151,7 @@ with tab_corr:
                 ax.text(j, i, f"{corr.values[i, j]:.2f}", ha="center", va="center")
         fig.colorbar(im)
         st.pyplot(fig)
+        st.caption("This heatmap shows the correlation between area, bedrooms, bathrooms, and price.")
         plt.close(fig)
         st.write(f"Correlation of price with area: **{corr.loc['area', 'price']:.2f}**, with bedrooms: "
                  f"**{corr.loc['bedrooms', 'price']:.2f}**, with bathrooms: **{corr.loc['bathrooms', 'price']:.2f}**. "
