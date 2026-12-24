@@ -1,5 +1,4 @@
-"""
-House Price API.
+""" House Price API
 Install: pip install -r requirements.txt
 Run:     uvicorn app:app --reload --port 8000
 """
