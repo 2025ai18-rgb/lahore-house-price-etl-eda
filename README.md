@@ -1,5 +1,5 @@
 # Lahore House Price Prediction: ETL + EDA Pipeline Project 1
-
+**Live web app:** [Lahore House Prices: ETL + EDA dashboard](https://lahore-house-price-etl-eda-yuj6mhq5fm6kejnufxq6dh.streamlit.app/)
 An ETL + EDA pipeline for house prices in Lahore, a Streamlit dashboard for the cleaned data, and a small
 FastAPI service that predicts a price from it.
 
