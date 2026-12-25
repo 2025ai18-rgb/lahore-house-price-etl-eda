@@ -13,7 +13,6 @@ env/
 
 # Private credentials
 .env
-kaggle.json
 
 # Raw dataset
 raw_zameen.csv
