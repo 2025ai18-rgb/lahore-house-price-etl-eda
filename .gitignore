@@ -1,13 +1,19 @@
+# Python cache files
 __pycache__/
 *.py[cod]
 *$py.class
+
+# Virtual environments
 .venv/
 venv/
 env/
+
+# System files
 .DS_Store
 
-# secrets: never push the Kaggle key
+# Private credentials
 .env
+kaggle.json
 
-# big raw download (re-created by 01_EXTRACT.py)
+# Raw dataset
 raw_zameen.csv
