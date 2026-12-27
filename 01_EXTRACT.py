@@ -1,11 +1,23 @@
 """
 ETL + EDA pipeline for Lahore house prices.
+
+EXTRACT   data is downloaded from the Kaggle API (login key stored in .env, read with pydantic-settings)
+TRANSFORM cleaned with pandas
+VALIDATE  every row is checked with a Pydantic model
+LOAD      saved to SQLite (lahore_etl.db) and to CSV (clean_lahore_data.csv)
+EDA       summary statistics, correlations and charts (eda_report.png)
+
+How to run:
+    1) copy .env.example to .env and put your Kaggle API token (or username and key) in it
+    2) python 01_EXTRACT.py                      # downloads the data from the Kaggle API
+       python 01_EXTRACT.py --csv raw_zameen.csv # offline backup: use a CSV you already have
 """
 
 import argparse
 import io
 import sqlite3
 import sys
+import time
 import zipfile
 from typing import Optional
 
@@ -20,9 +32,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Kaggle dataset: "House Price Prediction Zameen.com dataset" (listings from all over Pakistan)
 KAGGLE_DATASET = "howisusmanali/house-price-prediction-zameencom-dataset"
-RAW_COPY = "raw_zameen.csv"          
-DB_FILE = "lahore_etl.db"             
-CSV_FILE = "clean_lahore_data.csv"   
+RAW_COPY = "raw_zameen.csv"            # raw download is kept here (not pushed to GitHub)
+DB_FILE = "lahore_etl.db"              # SQLite output (table: properties)
+CSV_FILE = "clean_lahore_data.csv"     # CSV output
+MAX_TRIES = 3                          # API call attempts when Kaggle gives a temporary error
 SQFT_PER_UNIT = {"Marla": 272.25, "Kanal": 5445.0}   # 1 Marla = 272.25 sq ft, 1 Kanal = 20 Marla
 EXPECTED_COLUMNS = [
     "area", "bedrooms", "bathrooms", "location", "property_type",
@@ -64,11 +77,33 @@ def extract_from_api():
         sys.exit("No Kaggle login found. Copy .env.example to .env and fill in KAGGLE_API_TOKEN "
                  "(or KAGGLE_USERNAME and KAGGLE_KEY).")
 
-    # endpoint: /datasets/download/{owner}/{dataset}  (owner and dataset are path parameters)
+    # endpoint: /datasets/download/{owner}/{dataset}  (owner and dataset are path parameters, no query parameters)
     url = f"https://www.kaggle.com/api/v1/datasets/download/{KAGGLE_DATASET}"
     print(f"--- [EXTRACT] Calling the Kaggle API: GET {url} ---")
-    resp = requests.get(url, auth=auth, headers=headers, timeout=300)
-    print(f"Status code: {resp.status_code}")                    # 200 = OK
+
+    resp = None
+    for attempt in range(1, MAX_TRIES + 1):
+        try:
+            resp = requests.get(url, auth=auth, headers=headers, timeout=300)
+        except requests.exceptions.RequestException as err:      # no internet, timeout, ...
+            print(f"Attempt {attempt} of {MAX_TRIES}: request failed ({type(err).__name__})")
+            resp = None
+        else:
+            print(f"Attempt {attempt} of {MAX_TRIES}: status code {resp.status_code}")   # 200 = OK
+            if resp.status_code != 429 and resp.status_code < 500:
+                break                                            # success, or an error that retrying cannot fix
+            # 429 = too many requests, 5xx = server problem: temporary, so wait and try again
+        if attempt < MAX_TRIES:
+            wait = 2 ** attempt                                  # 2 s, 4 s
+            retry_after = resp.headers.get("Retry-After", "") if resp is not None else ""
+            if retry_after.isdigit():
+                wait = int(retry_after)                          # use the wait time the server asks for
+            print(f"Temporary problem. Waiting {wait} seconds before trying again...")
+            time.sleep(wait)
+
+    if resp is None or resp.status_code == 429 or resp.status_code >= 500:
+        sys.exit(f"Kaggle API is not available after {MAX_TRIES} attempts. "
+                 "Try again later, or use the offline backup: py 01_EXTRACT.py --csv raw_zameen.csv")
     if resp.status_code in (401, 403):
         sys.exit(f"Kaggle API refused the login (HTTP {resp.status_code}). Check the values in .env.")
     if resp.status_code == 404:
