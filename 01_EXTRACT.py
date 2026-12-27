@@ -1,16 +1,5 @@
 """
 ETL + EDA pipeline for Lahore house prices.
-
-EXTRACT   data is downloaded from the Kaggle API (login key stored in .env, read with pydantic-settings)
-TRANSFORM cleaned with pandas
-VALIDATE  every row is checked with a Pydantic model
-LOAD      saved to SQLite (lahore_etl.db) and to CSV (clean_lahore_data.csv)
-EDA       summary statistics, correlations and charts (eda_report.png)
-
-How to run:
-    1) copy .env.example to .env and put your Kaggle API token (or username and key) in it
-    2) python 01_EXTRACT.py                      # downloads the data from the Kaggle API
-       python 01_EXTRACT.py --csv raw_zameen.csv # offline backup: use a CSV you already have
 """
 
 import argparse
@@ -31,9 +20,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Kaggle dataset: "House Price Prediction Zameen.com dataset" (listings from all over Pakistan)
 KAGGLE_DATASET = "howisusmanali/house-price-prediction-zameencom-dataset"
-RAW_COPY = "raw_zameen.csv"            # raw download is kept here (not pushed to GitHub)
-DB_FILE = "lahore_etl.db"              # SQLite output (table: properties)
-CSV_FILE = "clean_lahore_data.csv"     # CSV output
+RAW_COPY = "raw_zameen.csv"          
+DB_FILE = "lahore_etl.db"             
+CSV_FILE = "clean_lahore_data.csv"   
 SQFT_PER_UNIT = {"Marla": 272.25, "Kanal": 5445.0}   # 1 Marla = 272.25 sq ft, 1 Kanal = 20 Marla
 EXPECTED_COLUMNS = [
     "area", "bedrooms", "bathrooms", "location", "property_type",
