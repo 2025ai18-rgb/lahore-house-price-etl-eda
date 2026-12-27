@@ -1,21 +1,20 @@
 """
 ETL + EDA pipeline for Lahore house prices.
 
-EXTRACT   data is downloaded from the Kaggle API (login key stored in a .env file)
+EXTRACT   data is downloaded from the Kaggle API (login key stored in .env, read with pydantic-settings)
 TRANSFORM cleaned with pandas
 VALIDATE  every row is checked with a Pydantic model
 LOAD      saved to SQLite (lahore_etl.db) and to CSV (clean_lahore_data.csv)
 EDA       summary statistics, correlations and charts (eda_report.png)
 
 How to run:
-    1) copy .env.example to .env and put your Kaggle username and key in it
+    1) copy .env.example to .env and put your Kaggle API token (or username and key) in it
     2) python 01_EXTRACT.py                      # downloads the data from the Kaggle API
        python 01_EXTRACT.py --csv raw_zameen.csv # offline backup: use a CSV you already have
 """
 
 import argparse
 import io
-import os
 import sqlite3
 import sys
 import zipfile
@@ -27,8 +26,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import requests
 import seaborn as sns
-from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Kaggle dataset: "House Price Prediction Zameen.com dataset" (listings from all over Pakistan)
 KAGGLE_DATASET = "howisusmanali/house-price-prediction-zameencom-dataset"
@@ -54,20 +53,38 @@ class PropertyRecord(BaseModel):
     price: float = Field(..., gt=0)
 
 
+class KaggleSettings(BaseSettings):
+    """Reads the Kaggle login from the .env file (or from environment variables).
+    The key is never written in the code and .env is never pushed to GitHub."""
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    kaggle_api_token: Optional[str] = None     # new style: one API token
+    kaggle_username: Optional[str] = None      # old style: username + key
+    kaggle_key: Optional[str] = None
+
+
 # ----------------------------------------------------------------- EXTRACT
 def extract_from_api():
-    """Download the dataset through the Kaggle API. The key is read from the .env file."""
-    load_dotenv()
-    username, key = os.getenv("KAGGLE_USERNAME"), os.getenv("KAGGLE_KEY")
-    if not username or not key:
-        sys.exit("KAGGLE_USERNAME / KAGGLE_KEY not found. Copy .env.example to .env and fill it in.")
+    """Download the dataset through the Kaggle API. The login is read from the .env file."""
+    settings = KaggleSettings()                                  # pydantic-settings reads .env
+    auth, headers = None, {}
+    if settings.kaggle_api_token:
+        headers["Authorization"] = f"Bearer {settings.kaggle_api_token}"
+    elif settings.kaggle_username and settings.kaggle_key:
+        auth = (settings.kaggle_username, settings.kaggle_key)   # HTTP basic authentication
+    else:
+        sys.exit("No Kaggle login found. Copy .env.example to .env and fill in KAGGLE_API_TOKEN "
+                 "(or KAGGLE_USERNAME and KAGGLE_KEY).")
 
+    # endpoint: /datasets/download/{owner}/{dataset}  (owner and dataset are path parameters)
     url = f"https://www.kaggle.com/api/v1/datasets/download/{KAGGLE_DATASET}"
-    print(f"--- [EXTRACT] Calling the Kaggle API for '{KAGGLE_DATASET}' ---")
-    resp = requests.get(url, auth=(username, key), timeout=300)
+    print(f"--- [EXTRACT] Calling the Kaggle API: GET {url} ---")
+    resp = requests.get(url, auth=auth, headers=headers, timeout=300)
+    print(f"Status code: {resp.status_code}")                    # 200 = OK
     if resp.status_code in (401, 403):
         sys.exit(f"Kaggle API refused the login (HTTP {resp.status_code}). Check the values in .env.")
-    resp.raise_for_status()
+    if resp.status_code == 404:
+        sys.exit("Kaggle API says 404: the dataset name in KAGGLE_DATASET is wrong.")
+    resp.raise_for_status()                                      # any other error stops here
 
     with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
         csv_name = next(n for n in zf.namelist() if n.lower().endswith(".csv"))
